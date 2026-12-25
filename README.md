@@ -43,8 +43,8 @@ dla Windowsa: krótki przegląd systemu i obsługa okien przez tekst zamiast zrz
 
 ```sh
 remogent ls
-remogent x kraken < skrypt.ps1
-remogent cp raport.txt kraken:C:/Temp/raport.txt
+remogent x komputer < skrypt.ps1
+remogent cp raport.txt komputer:C:/Temp/raport.txt
 ```
 
 Inny agent: ten sam zestaw poleceń albo serwer MCP `remogent mcp`. Nie używaj obu naraz na jednym koncie: mają wspólny klucz
