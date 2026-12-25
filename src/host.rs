@@ -210,12 +210,18 @@ pub async fn service() -> Result<()> {
                 let updated = sys::exe_stamp().is_some_and(|s| Some(s) != stamp);
                 if updated {
                     log("Nowa wersja programu, uruchamiam ponownie.");
-                    sleep(Duration::from_secs(3)).await; // the agent may have run the update: let it see the result
+                    // The agent may have run the update: let it see the result. Being told to stop still wins.
+                    if timeout(Duration::from_secs(3), &mut stop).await.is_ok() {
+                        conns.shutdown().await;
+                        ep.close().await;
+                        return Ok(());
+                    }
                 }
                 if updated || !sys::service_installed() {
                     conns.shutdown().await;
                     ep.close().await;
-                    return if updated { sys::restart_service() } else { Ok(()) };
+                    let stopped = timeout(Duration::ZERO, &mut stop).await.is_ok();
+                    return if updated && !stopped { sys::restart_service() } else { Ok(()) };
                 }
             }
             incoming = ep.accept() => match incoming {
