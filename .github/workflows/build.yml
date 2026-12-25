@@ -58,6 +58,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
       - run: |
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
           cp run.sh out/ && cd out && sha256sum * >SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes ./*
         env:

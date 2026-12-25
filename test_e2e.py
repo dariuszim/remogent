@@ -67,6 +67,9 @@ def connect(agent, host, answer):
     code = host.expect(r"[0-9A-Z]{4}(-[0-9A-Z]{4}){3}")[0]
     n = agent.start("connect", target=code.lower())
     host.expect("Zezwolić")
+    for typo in code + answer, "":  # neither consent nor refusal: asks again
+        host.say(typo)
+        host.expect("Nie rozumiem")
     host.say(answer)
     return code, agent.result(n)
 
@@ -89,6 +92,27 @@ def adhoc(tmp):
     assert not err, text
     c = json.loads(text)["computer"]
     print(text)
+
+    # one-shot commands: a code works as a name, output is tidied, the exit code and the full output are kept
+    h2 = Proc("share", "5", REMOGENT_HOME=str(tmp / "h2"))
+    code2 = h2.expect(r"[0-9A-Z]{4}(-[0-9A-Z]{4}){3}")[0]
+
+    def cli(*args, stdin=""):
+        return subprocess.run([EXE, *args], input=stdin, capture_output=True, encoding="utf-8", timeout=90, env={**os.environ, "REMOGENT_HOME": str(tmp / "c")})
+
+    threading.Thread(target=lambda: (h2.expect("Zezwolić"), h2.say("tak"))).start()
+    r = cli("connect", code2)
+    assert r.returncode == 0 and "elevated" in r.stdout, r
+    r = cli("x", code2, "30", stdin="echo 'a  \"b\"   '\necho ''\necho ''\necho ż\nexit 3\n")
+    assert (r.returncode, r.stdout) == (3, 'a  "b"\n\nż\n[exit 3]\n'), r
+    r = cli("x", code2, stdin="'x' * 300000" if WIN else "head -c 300000 /dev/zero | tr '\\0' x")
+    full = Path(re.search(r"full output: (.*) \.\.\.\]", r.stdout)[1])
+    assert len(r.stdout) < 6500 and full.stat().st_size >= 300000
+    (tmp / "cp.txt").write_text("cp")
+    r = cli("cp", str(tmp / "cp.txt"), f"{code2}:{tmp / 'cp2.txt'}")
+    assert r.returncode == 0 and (tmp / "cp2.txt").read_text() == "cp", r
+    assert cli("x", "nope", stdin="echo hi").returncode == 1
+    h2.say("q")
 
     # another agent with the same code gets nothing once one is approved
     b = Agent("mcp", REMOGENT_HOME=str(tmp / "b"))
@@ -164,6 +188,34 @@ def service(tmp):
     (tmp / "b/computers.json").write_text((tmp / "a/computers.json").read_text())
     b.fails("exec", computer=c, command="echo hi")
 
+    # `update` from a newer file replaces the installed program, and the running service switches to it
+    newer = tmp / ("newer.exe" if WIN else "newer")
+    newer.write_bytes(Path(EXE).read_bytes() + b"\0")
+    newer.chmod(0o755)
+    pid = "(Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId" if WIN else "echo $PPID; readlink /proc/$PPID/exe"
+    before = soon(pid)
+    out = subprocess.run([str(newer), "update"], capture_output=True, encoding="utf-8", timeout=60)
+    assert out.returncode == 0 and "Zaktualizowano" in out.stdout, out
+    time.sleep(8)
+    after = soon(pid)
+    print(before, after)
+    assert before != after if WIN else before == after, "the service did not restart in place"
+    installed = Path("C:/Program Files/Remogent/remogent.exe" if WIN else "/usr/local/bin/remogent")
+    assert installed.read_bytes() == newer.read_bytes()
+
+    # pairing again leaves exactly one service
+    h = Proc("pair")
+    _, (err, text) = connect(a, h, "tak")
+    assert not err, text
+    h.expect("Gotowe", 60)
+    assert h.p.wait(20) == 0
+    time.sleep(6)
+    after = soon(pid)
+    count = ["powershell", "-NoProfile", "-Command", "@(Get-CimInstance Win32_Process -Filter \"Name='remogent.exe'\" | ? { $_.CommandLine -like '* service*' }).Count"] \
+        if WIN else ["pgrep", "-fc", "^/usr/local/bin/remogent service$"]
+    n = subprocess.run(count, capture_output=True, text=True).stdout.strip()
+    assert n == "1", f"{n} services running"
+
     # revoking cuts off a connected agent at once, and uninstall still works afterwards
     (Path("C:/Program Files/Remogent") if WIN else Path("/etc/remogent")).joinpath("allowed").unlink()
     time.sleep(3)
@@ -171,6 +223,9 @@ def service(tmp):
     u = Proc("uninstall")
     u.expect("cofnięty")
     a.fails("exec", computer=c, command="echo hi")
+    time.sleep(3)
+    left = subprocess.run(["tasklist", "/fi", f"PID eq {after.split()[-1]}"] if WIN else ["ps", "-p", after.split()[2]], capture_output=True, text=True)
+    assert "remogent" not in left.stdout, left.stdout
     for x in a, b:
         x.p.stdin.close()
 

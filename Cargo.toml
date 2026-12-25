@@ -1,6 +1,6 @@
 [package]
 name = "remogent"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.91"
 description = "Give an AI agent supervised access to a computer"
@@ -11,8 +11,10 @@ blake3 = "1"
 console = "0.16"
 getrandom = "0.4"
 iroh = "1.7"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] } # already used by iroh
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "process", "fs", "sync", "time", "signal"] }
 
 [target.'cfg(unix)'.dependencies]

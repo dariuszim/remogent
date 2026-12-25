@@ -37,8 +37,30 @@ fn system32(program: &str) -> PathBuf {
     PathBuf::from(String::from_utf16_lossy(&buf[..n])).join(program)
 }
 
+/// A click in a Windows console starts selecting text, which freezes everything we print, and so the whole session.
+pub fn ignore_clicks() {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetStdHandle(which: u32) -> *mut std::ffi::c_void;
+            fn GetConsoleMode(handle: *mut std::ffi::c_void, mode: *mut u32) -> i32;
+            fn SetConsoleMode(handle: *mut std::ffi::c_void, mode: u32) -> i32;
+        }
+        const STD_INPUT: u32 = -10i32 as u32;
+        const QUICK_EDIT: u32 = 0x40;
+        const EXTENDED_FLAGS: u32 = 0x80;
+        unsafe {
+            let (handle, mut mode) = (GetStdHandle(STD_INPUT), 0);
+            if GetConsoleMode(handle, &mut mode) != 0 {
+                SetConsoleMode(handle, mode & !QUICK_EDIT | EXTENDED_FLAGS);
+            }
+        }
+    }
+}
+
 #[cfg(windows)]
-pub fn cmd() -> Command {
+fn cmd() -> Command {
     Command::new(system32("cmd.exe"))
 }
 
@@ -128,7 +150,6 @@ pub fn run(cmd: &mut Command) -> Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 pub fn has(program: &str) -> bool {
     env::var_os("PATH").is_some_and(|p| env::split_paths(&p).any(|d| d.join(program).is_file()))
 }
@@ -143,7 +164,7 @@ pub fn relaunch_elevated() -> Result<()> {
             Command::new("sudo").arg("--").arg(&exe).exec()
         } else {
             let quoted = format!("'{}'", exe.display().to_string().replace('\'', "'\\''"));
-            Command::new("su").args(["-c", &quoted, "root"]).exec()
+            Command::new("su").env_remove("SSL_CERT_FILE").env_remove("SSL_CERT_DIR").args(["-c", &quoted, "root"]).exec()
         };
         Err(err.into())
     }
@@ -200,7 +221,7 @@ impl Drop for Tree {
 
 // --- installation ------------------------------------------------------------
 
-fn installed_exe() -> PathBuf {
+pub fn installed_exe() -> PathBuf {
     match (cfg!(windows), elevated()) {
         (true, _) => data_dir().join("remogent.exe"),
         (false, true) => "/usr/local/bin/remogent".into(),
@@ -212,19 +233,71 @@ fn installed_exe() -> PathBuf {
 pub fn install_exe() -> Result<PathBuf> {
     let (from, to) = (env::current_exe()?, installed_exe());
     if from != to {
+        // An old file from Downloads must not undo an update.
+        let installed = Command::new(&to).arg("--version").output().ok()
+            .and_then(|o| crate::update::parse(String::from_utf8_lossy(&o.stdout).trim().strip_prefix("remogent ")?));
+        if installed > crate::update::parse(crate::update::VERSION) {
+            return Ok(to);
+        }
         make_data_dir()?;
         fs::create_dir_all(to.parent().unwrap())?;
-        let tmp = to.with_extension("new");
-        fs::copy(from, &tmp)?;
-        // Windows refuses to replace a running .exe, but lets it be renamed.
-        if cfg!(windows) && to.exists() {
-            let old = to.with_extension("old");
-            let _ = fs::remove_file(&old);
-            fs::rename(&to, &old)?;
-        }
-        fs::rename(tmp, &to)?;
+        replace_exe(&to, &fs::read(from)?)?;
     }
     Ok(to)
+}
+
+/// Swaps a program file in one step, also while it is running.
+pub fn replace_exe(to: &Path, data: &[u8]) -> Result<()> {
+    let tmp = to.with_extension("new");
+    let _ = fs::remove_file(&tmp);
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create_new(true); // never through a link somebody left there
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o755);
+    let mut f = o.open(&tmp)?;
+    std::io::Write::write_all(&mut f, data)?;
+    #[cfg(unix)]
+    f.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    f.sync_all()?;
+    drop(f);
+    // Windows refuses to replace a running .exe, but lets it be renamed. Older copies may still be running too.
+    if cfg!(windows) && to.exists() {
+        let free = |p: &PathBuf| {
+            let _ = fs::remove_file(p);
+            !p.exists()
+        };
+        let old = (0..100).map(|i| to.with_extension(format!("old{i}"))).find(free).context("za dużo starych kopii programu")?;
+        fs::rename(to, &old)?;
+        if let Err(e) = fs::rename(&tmp, to) {
+            fs::rename(&old, to)?;
+            return Err(e.into());
+        }
+    } else {
+        fs::rename(tmp, to)?;
+    }
+    Ok(())
+}
+
+/// Changes when the installed program is replaced.
+pub fn exe_stamp() -> Option<(u64, std::time::SystemTime)> {
+    let m = fs::metadata(installed_exe()).ok()?;
+    Some((m.len(), m.modified().ok()?))
+}
+
+/// Continues as the newly installed version of the service. Only returns on failure.
+pub fn restart_service() -> Result<()> {
+    let mut c = Command::new(installed_exe());
+    c.arg("service");
+    #[cfg(unix)]
+    return Err(std::os::unix::process::CommandExt::exec(&mut c).into());
+    // Stay as the parent, so that the scheduled task still counts as running and can be stopped.
+    #[cfg(windows)]
+    loop {
+        match c.status() {
+            Ok(s) => std::process::exit(s.code().unwrap_or(1)),
+            Err(_) => std::thread::sleep(std::time::Duration::from_secs(5)), // e.g. an antivirus still scanning the new file
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -296,6 +369,16 @@ pub fn install_service() -> Result<()> {
 
 #[cfg(windows)]
 pub fn install_service() -> Result<()> {
+    // Pairing again: stop the running service first, or two would share one identity. `remogent mcp` stays.
+    if elevated() && autostart().exists() {
+        powershell("Stop-ScheduledTask -TaskName Remogent -ErrorAction SilentlyContinue")?;
+    }
+    powershell(&format!(
+        "Get-CimInstance Win32_Process -Filter \"Name='remogent.exe'\" | \
+         Where-Object {{ $_.CommandLine -and $_.CommandLine.Contains({}) -and $_.CommandLine.TrimEnd().EndsWith(' service') }} | \
+         ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}",
+        ps_quote(&installed_exe())
+    ))?;
     let exe = ps_quote(&install_exe()?);
     // Admin: runs as SYSTEM from boot. User: runs in the user's own session, in a minimised window.
     let (principal, trigger, action) = if elevated() {
@@ -315,7 +398,6 @@ pub fn install_service() -> Result<()> {
     powershell(&format!(
         "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries \
              -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1); \
-         Stop-ScheduledTask -TaskName Remogent -ErrorAction SilentlyContinue; \
          Register-ScheduledTask -Force -TaskName Remogent -Settings $s -Principal ({principal}) \
              -Trigger ({trigger}) -Action ({action}) | Out-Null; \
          Start-ScheduledTask -TaskName Remogent"

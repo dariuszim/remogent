@@ -21,13 +21,34 @@ wybierz w menu ponowne uruchomienie jako root/administrator.
 
 Dostęp kończy się po ustalonym czasie (domyślnie 60 min), po wpisaniu `q` albo po zamknięciu okna.
 
+## Aktualizacje
+
+- **Linux, macOS:** wybierz w menu „Zapisz program na tym komputerze”, a potem uruchamiaj go poleceniem `remogent`.
+- **Windows:** wystarczy zachować pobrany plik `remogent.exe`.
+
+Gdy pojawi się nowa wersja, menu samo zaproponuje aktualizację (albo `remogent update`). Program pobiera ją z GitHuba,
+sprawdza sumę kontrolną i podmienia swój plik oraz kopię używaną do stałego dostępu na tym samym poziomie uprawnień; działająca
+usługa sama przechodzi na nową wersję. Bez Twojej zgody nic się nie aktualizuje.
+Usługa z wersji 0.1.0 jeszcze tego nie potrafi: po pierwszej aktualizacji uruchom komputer ponownie.
+
 ## Komputer z agentem
 
 Uruchom ten sam program i wybierz **„To komputer z agentem: podłącz Claude Code”**. Potem wystarczy napisać:
 
 > Połącz się z 7K2M-Q9XD-40TB-HV6E i sprawdź, czemu nie działa drukarka.
 
-Inny agent z obsługą MCP: dodaj serwer `remogent mcp`.
+Claude Code dostaje skill, a nie serwer MCP: do czasu użycia kosztuje jedną linijkę kontekstu. Agent wysyła wtedy cały skrypt
+jednym poleceniem i dostaje oczyszczony wynik do ok. 6 kB; pełny zostaje w pliku na jego komputerze. Są w nim też gotowe skrypty
+dla Windowsa: krótki przegląd systemu i obsługa okien przez tekst zamiast zrzutów ekranu.
+
+```sh
+remogent ls
+remogent x kraken < skrypt.ps1
+remogent cp raport.txt kraken:C:/Temp/raport.txt
+```
+
+Inny agent: ten sam zestaw poleceń albo serwer MCP `remogent mcp`. Nie używaj obu naraz na jednym koncie: mają wspólny klucz
+i zrywałyby sobie połączenia.
 
 ## Stały dostęp
 
@@ -64,6 +85,6 @@ python3 test_e2e.py target/release/remogent             # prawdziwa sesja, przez
 sudo python3 test_e2e.py target/release/remogent --service   # instaluje i usuwa stały dostęp na tej maszynie!
 ```
 
-Wydanie: `git tag v0.1.0 && git push origin v0.1.0`; GitHub Actions zbuduje, przetestuje i opublikuje pliki.
+Wydanie: `git tag vX.Y.Z && git push origin vX.Y.Z` (ten sam numer co w `Cargo.toml`); GitHub Actions zbuduje, przetestuje i opublikuje pliki.
 
 W `ssh/` jest wcześniejszy wariant oparty na certyfikatach OpenSSH, dla serwerów z sshd.

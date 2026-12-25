@@ -112,10 +112,18 @@ pub async fn share(minutes: u64, pair: bool, mut keys: mpsc::Receiver<String>) -
             line = keys.recv() => {
                 let line = line.map(|l| l.trim().to_lowercase());
                 if line.is_none() || line.as_deref() == Some("q") { break }
-                if let Some(ask) = pending.take() {
-                    let yes = matches!(line.as_deref(), Some("t" | "tak" | "y" | "yes"));
+                if pending.is_some() {
+                    let line = line.unwrap_or_default();
+                    let yes = matches!(line.as_str(), "t" | "tak" | "y" | "yes");
+                    if !yes && !matches!(line.as_str(), "n" | "nie" | "no") {
+                        // E.g. a right click in the Windows console pastes the copied code in front of the answer.
+                        println!("Nie rozumiem odpowiedzi „{}”. Wpisz samo {} albo {} i Enter.", printable(&line), style("tak").bold(), style("nie").bold());
+                        continue;
+                    }
+                    let Some(ask) = pending.take() else { continue };
                     if yes && !ask.answer.is_closed() {
                         approved = Some(ask.id);
+                        sys::ignore_clicks(); // the code has been copied by now
                         println!("{} Dostęp udzielony. Poniżej widać wszystko, o co prosi agent.\n", style("✓").green());
                     } else if yes {
                         println!("Agent już się rozłączył. Niech spróbuje jeszcze raz.");
@@ -177,6 +185,8 @@ pub async fn service() -> Result<()> {
         bail!("brak sparowanego agenta");
     }
     SERVICE.store(true, Relaxed);
+    sys::ignore_clicks();
+    let stamp = sys::exe_stamp();
     let key = sys::key("host.key")?;
     // The network may come up after us.
     let ep = loop {
@@ -186,15 +196,28 @@ pub async fn service() -> Result<()> {
         }
         sleep(Duration::from_secs(5)).await;
     };
-    log("Remogent: stały dostęp działa.");
+    log(format!("Remogent {}: stały dostęp działa.", crate::update::VERSION));
     if cfg!(windows) && !sys::elevated() {
         println!("Zamknięcie tego okna wyłącza go do następnego logowania.");
     }
     let host = Arc::new(Host { gate: Gate::Paired, until: None, permanent_id: None });
     let mut conns = JoinSet::new();
     let mut stop = pin!(stop_signal());
+    let mut check = interval(Duration::from_secs(1));
     loop {
         tokio::select! {
+            _ = check.tick() => {
+                let updated = sys::exe_stamp().is_some_and(|s| Some(s) != stamp);
+                if updated {
+                    log("Nowa wersja programu, uruchamiam ponownie.");
+                    sleep(Duration::from_secs(3)).await; // the agent may have run the update: let it see the result
+                }
+                if updated || !sys::service_installed() {
+                    conns.shutdown().await;
+                    ep.close().await;
+                    return if updated { sys::restart_service() } else { Ok(()) };
+                }
+            }
             incoming = ep.accept() => match incoming {
                 Some(i) => { conns.spawn(connection(i, host.clone())); }
                 None => bail!("połączenie sieciowe zamknięte"),
