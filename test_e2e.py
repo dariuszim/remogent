@@ -203,9 +203,10 @@ def service(tmp):
     installed = Path("C:/Program Files/Remogent/remogent.exe" if WIN else "/usr/local/bin/remogent")
     assert installed.read_bytes() == newer.read_bytes()
 
-    # pairing again leaves exactly one service
+    # pairing a second agent leaves exactly one service
+    d = Agent("mcp", REMOGENT_HOME=str(tmp / "d"))
     h = Proc("pair")
-    _, (err, text) = connect(a, h, "tak")
+    _, (err, text) = connect(d, h, "tak")
     assert not err, text
     h.expect("Gotowe", 60)
     assert h.p.wait(20) == 0
@@ -226,7 +227,7 @@ def service(tmp):
     time.sleep(3)
     left = subprocess.run(["tasklist", "/fi", f"PID eq {after.split()[-1]}"] if WIN else ["ps", "-p", after.split()[2]], capture_output=True, text=True)
     assert "remogent" not in left.stdout, left.stdout
-    for x in a, b:
+    for x in a, b, d:
         x.p.stdin.close()
 
 
