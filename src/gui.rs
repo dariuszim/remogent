@@ -159,6 +159,8 @@ pub fn run(start: &str) {
             _ => app.show(Page::Home),
         }
         APP.set(Some(app));
+        // No focus frame until the keyboard is used.
+        SendMessageW(window, WM_CHANGEUISTATE, (UIS_SET | UISF_HIDEFOCUS << 16) as usize, 0);
         ShowWindow(window, SW_SHOWNORMAL);
         SetForegroundWindow(window);
         let mut m = std::mem::zeroed();
@@ -271,7 +273,7 @@ unsafe fn draw_button(d: &DRAWITEMSTRUCT) {
             OffsetRect(&mut r, 0, px(1));
         }
         DrawTextW(dc, text.as_ptr(), n, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        if d.itemState & ODS_FOCUS != 0 {
+        if d.itemState & ODS_FOCUS != 0 && d.itemState & ODS_NOFOCUSRECT == 0 {
             let mut f = d.rcItem;
             InflateRect(&mut f, -px(4), -px(4));
             SetTextColor(dc, INK);

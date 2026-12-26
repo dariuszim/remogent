@@ -77,6 +77,8 @@ section > .wrap > p { margin-top: 1rem; color: var(--soft) }
 .steps li::before { content: counter(s); display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: .6rem; background: var(--enamel); color: #fff; font: 800 1.9rem "Sofia Sans Condensed", sans-serif; box-shadow: inset 0 0 0 .2rem var(--enamel), inset 0 0 0 .3rem #fff; margin-bottom: 1.1rem }
 .steps p, .uses p, .facts p { margin-top: .5rem; color: var(--soft) }
 
+.shots { display: block; width: 100%; height: auto; margin-top: 3.5rem; border-radius: .6rem }
+
 .uses { background: var(--wash) }
 .uses .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem, 6vw, 5rem) }
 .uses h2 { font-size: clamp(1.9rem, 3vw, 2.5rem) }
@@ -149,6 +151,7 @@ footer a { color: var(--ink) }
       <li><h3>Say yes</h3><p>Your agent uses the code to ring. The other screen shows who is asking. Nothing runs until the person there agrees.</p></li>
       <li><h3>Watch, then end it</h3><p>They see each step as it happens, and the exact commands if they ask for details. The visit ends after an hour, or the moment they press the red button.</p></li>
     </ol>
+    <img class="shots" src="windows.png" width="1808" height="618" loading="lazy" alt="The Windows app: the one-time code, the question “Let them in?”, and a visit in progress with a red button that ends it">
   </div>
 </section>
 

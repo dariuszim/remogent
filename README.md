@@ -13,6 +13,8 @@ Latchbell lets Claude Code, or any agent that can run commands or speak MCP, che
 - **Made for people too.** On Windows it is a window with one big button and plain words, in English or Polish.
 - **Light on tokens.** A skill instead of a long tool list, whole scripts in one call, output trimmed to about 6 kB.
 
+![The Windows app: the one-time code, the question “Let them in?”, and a visit in progress with a red button that ends it](docs/windows.png)
+
 [Website and a pretend visit you can click through](https://dariuszim.github.io/latchbell/) · [Download](https://github.com/dariuszim/latchbell/releases/latest)
 
 ## Quick start
