@@ -1,9 +1,13 @@
 [package]
-name = "remogent"
-version = "0.2.1"
+name = "latchbell"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.91"
-description = "Give an AI agent supervised access to a computer"
+description = "Let an AI agent in to fix a computer: one-time code, your consent, no account"
+authors = ["dariuszim"]
+license = "MIT"
+repository = "https://github.com/dariuszim/latchbell"
+homepage = "https://dariuszim.github.io/latchbell/"
 
 [dependencies]
 anyhow = "1"
@@ -22,6 +26,10 @@ libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 is_elevated = "0.1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_System_DataExchange", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_SystemInformation", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }
 
 [profile.release]
 strip = true

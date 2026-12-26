@@ -4,7 +4,7 @@ use iroh::{SecretKey, endpoint::RecvStream};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-pub const ALPN: &[u8] = b"remogent/1";
+pub const ALPN: &[u8] = b"latchbell/1";
 const MAX_JSON: u32 = 1 << 20;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -96,16 +96,16 @@ fn normal(code: &str) -> Option<String> {
 }
 
 pub fn code_key(code: &str) -> Option<SecretKey> {
-    Some(SecretKey::from_bytes(&blake3::derive_key("remogent 2026-12 connection code", normal(code)?.as_bytes())))
+    Some(SecretKey::from_bytes(&blake3::derive_key("latchbell 2026-12 connection code", normal(code)?.as_bytes())))
 }
 
 pub fn code_proof(code: &str) -> Option<[u8; 32]> {
-    Some(blake3::derive_key("remogent 2026-12 code proof", normal(code)?.as_bytes()))
+    Some(blake3::derive_key("latchbell 2026-12 code proof", normal(code)?.as_bytes()))
 }
 
 /// Name for a file being transferred, next to its destination.
 pub fn part_name(path: &str) -> Result<String> {
-    Ok(format!("{path}.remogent-{}", new_code()?))
+    Ok(format!("{path}.latchbell-{}", new_code()?))
 }
 
 /// Makes remote-supplied text safe to print: it cannot move the cursor, hide itself or fake lines.

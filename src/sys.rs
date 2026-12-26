@@ -1,4 +1,5 @@
 //! Everything that differs between Linux/macOS and Windows.
+use crate::lang::t;
 use anyhow::{Context, Result, bail};
 use iroh::SecretKey;
 use std::{env, fs, path::{Path, PathBuf}, process::Command};
@@ -59,6 +60,13 @@ pub fn ignore_clicks() {
     }
 }
 
+/// No console window popping up for a helper program; our own process may not have one to share.
+fn quiet(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(cmd, 0x0800_0000); // CREATE_NO_WINDOW
+    cmd
+}
+
 #[cfg(windows)]
 fn cmd() -> Command {
     Command::new(system32("cmd.exe"))
@@ -81,7 +89,7 @@ pub fn hostname() -> String {
     #[cfg(unix)]
     let out = Command::new("hostname").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
     let name = out.filter(|s| !s.is_empty()).or_else(|| fs::read_to_string("/etc/hostname").ok());
-    name.unwrap_or_else(|| "komputer".into()).trim().split('.').next().unwrap_or("komputer").to_lowercase()
+    name.unwrap_or_else(|| "computer".into()).trim().split('.').next().unwrap_or("computer").to_lowercase()
 }
 
 pub fn os() -> String {
@@ -93,23 +101,28 @@ pub fn os() -> String {
 
 /// Keys and settings. For root/admin this must not be writable by ordinary users.
 pub fn data_dir() -> PathBuf {
-    if let Some(d) = env::var_os("REMOGENT_HOME") {
+    if let Some(d) = env::var_os("LATCHBELL_HOME") {
         return d.into();
     }
     #[cfg(unix)]
-    return if elevated() { "/etc/remogent".into() } else { home().join(".config/remogent") };
+    return if elevated() { "/etc/latchbell".into() } else { home().join(".config/latchbell") };
     // Not %ProgramFiles%: an elevated process inherits variables the unprivileged user can set.
     #[cfg(windows)]
     return if elevated() {
-        system32("").ancestors().last().unwrap().join("Program Files\\Remogent")
+        system32("").ancestors().last().unwrap().join("Program Files\\Latchbell")
     } else {
-        env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(home).join("Remogent")
+        user_dir()
     };
+}
+
+#[cfg(windows)]
+fn user_dir() -> PathBuf {
+    env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(home).join("Latchbell")
 }
 
 fn make_data_dir() -> Result<PathBuf> {
     let d = data_dir();
-    fs::create_dir_all(&d).with_context(|| format!("nie mogę utworzyć {}", d.display()))?;
+    fs::create_dir_all(&d).with_context(|| tr!("cannot create {}", "nie mogę utworzyć {}", d.display()))?;
     #[cfg(unix)]
     fs::set_permissions(&d, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
     #[cfg(windows)]
@@ -134,7 +147,7 @@ pub fn write_private(name: &str, data: &str) -> Result<()> {
 /// Loads a long-lived key, creating it on first use.
 pub fn key(name: &str) -> Result<SecretKey> {
     if let Ok(s) = fs::read_to_string(data_dir().join(name)) {
-        return s.trim().parse().ok().with_context(|| format!("uszkodzony plik {name}"));
+        return s.trim().parse().ok().with_context(|| tr!("damaged file {name}", "uszkodzony plik {name}"));
     }
     let k = SecretKey::generate();
     let hex: String = k.to_bytes().iter().map(|b| format!("{b:02x}")).collect();
@@ -143,7 +156,8 @@ pub fn key(name: &str) -> Result<SecretKey> {
 }
 
 pub fn run(cmd: &mut Command) -> Result<()> {
-    let out = cmd.output().with_context(|| format!("nie mogę uruchomić {:?}", cmd.get_program()))?;
+    quiet(cmd);
+    let out = cmd.output().with_context(|| tr!("cannot start {:?}", "nie mogę uruchomić {:?}", cmd.get_program()))?;
     if !out.status.success() {
         bail!("{:?}: {}", cmd.get_program(), String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).trim());
     }
@@ -155,7 +169,7 @@ pub fn has(program: &str) -> bool {
 }
 
 /// Restarts this program as root/administrator. Only returns on failure (or, on Windows, once the new window is up).
-pub fn relaunch_elevated() -> Result<()> {
+pub fn relaunch_elevated(#[cfg_attr(unix, allow(unused))] args: &str) -> Result<()> {
     let exe = env::current_exe()?;
     #[cfg(unix)]
     {
@@ -170,13 +184,19 @@ pub fn relaunch_elevated() -> Result<()> {
     }
     #[cfg(windows)]
     {
-        powershell(&format!("Start-Process -Verb RunAs -FilePath {}", ps_quote(&exe)))
+        // Straight from this process, so that the consent dialog opens in front.
+        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+        let wide = |s: &std::ffi::OsStr| std::os::windows::ffi::OsStrExt::encode_wide(s).chain([0]).collect::<Vec<u16>>();
+        let (verb, file, args) = (wide("runas".as_ref()), wide(exe.as_os_str()), wide(args.as_ref()));
+        let r = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), args.as_ptr(), std::ptr::null(), SW_SHOWNORMAL) };
+        if r as usize > 32 { Ok(()) } else { bail!(t("administrator rights were not granted", "nie uzyskano uprawnień administratora")) }
     }
 }
 
 #[cfg(windows)]
 fn powershell(script: &str) -> Result<()> {
-    let script = format!("$ErrorActionPreference='Stop'; {script}");
+    // Only Windows' own modules: an ordinary user's Documents folder comes first otherwise, also for an administrator's process.
+    let script = format!("$env:PSModulePath=$PSHOME+'\\Modules'; $ErrorActionPreference='Stop'; {script}");
     run(Command::new(system32(POWERSHELL)).args(["-NoProfile", "-NonInteractive", "-Command", &script]))
 }
 
@@ -200,6 +220,7 @@ pub fn shell(command: &str) -> tokio::process::Command {
              {command}\n$ok=$?; if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}; if (-not $ok) {{ exit 1 }}"
         );
         c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     c.current_dir(home());
     c
@@ -215,7 +236,7 @@ impl Drop for Tree {
             libc::kill(-(pid as i32), libc::SIGKILL);
         }
         #[cfg(windows)]
-        let _ = Command::new(system32("taskkill.exe")).args(["/T", "/F", "/PID", &pid.to_string()]).output();
+        let _ = quiet(Command::new(system32("taskkill.exe")).args(["/T", "/F", "/PID", &pid.to_string()])).output();
     }
 }
 
@@ -223,9 +244,9 @@ impl Drop for Tree {
 
 pub fn installed_exe() -> PathBuf {
     match (cfg!(windows), elevated()) {
-        (true, _) => data_dir().join("remogent.exe"),
-        (false, true) => "/usr/local/bin/remogent".into(),
-        (false, false) => home().join(".local/bin/remogent"),
+        (true, _) => data_dir().join("latchbell.exe"),
+        (false, true) => "/usr/local/bin/latchbell".into(),
+        (false, false) => home().join(".local/bin/latchbell"),
     }
 }
 
@@ -235,7 +256,7 @@ pub fn install_exe() -> Result<PathBuf> {
     if from != to {
         // An old file from Downloads must not undo an update.
         let installed = Command::new(&to).arg("--version").output().ok()
-            .and_then(|o| crate::update::parse(String::from_utf8_lossy(&o.stdout).trim().strip_prefix("remogent ")?));
+            .and_then(|o| crate::update::parse(String::from_utf8_lossy(&o.stdout).trim().strip_prefix("latchbell ")?));
         if installed > crate::update::parse(crate::update::VERSION) {
             return Ok(to);
         }
@@ -266,7 +287,7 @@ pub fn replace_exe(to: &Path, data: &[u8]) -> Result<()> {
             let _ = fs::remove_file(p);
             !p.exists()
         };
-        let old = (0..100).map(|i| to.with_extension(format!("old{i}"))).find(free).context("za dużo starych kopii programu")?;
+        let old = (0..100).map(|i| to.with_extension(format!("old{i}"))).find(free).context(t("too many old copies of the program", "za dużo starych kopii programu"))?;
         fs::rename(to, &old)?;
         if let Err(e) = fs::rename(&tmp, to) {
             fs::rename(&old, to)?;
@@ -301,7 +322,7 @@ pub fn restart_service() -> Result<()> {
 }
 
 #[cfg(unix)]
-const UNIT: &str = "remogent.service";
+const UNIT: &str = "latchbell.service";
 
 #[cfg(unix)]
 fn systemctl(args: &[&str]) -> Result<()> {
@@ -319,10 +340,10 @@ fn unit_path() -> PathBuf {
 
 pub fn service_supported() -> Result<()> {
     if cfg!(target_os = "macos") || (cfg!(unix) && !Path::new("/run/systemd/system").exists()) {
-        bail!("stały dostęp działa na Windowsie i na Linuksie z systemd");
+        bail!(t("permanent access works on Windows and on Linux with systemd", "stały dostęp działa na Windowsie i na Linuksie z systemd"));
     }
-    if env::var_os("REMOGENT_HOME").is_some() {
-        bail!("usuń zmienną REMOGENT_HOME: usługa jej nie zobaczy, a jako administrator byłaby niebezpieczna");
+    if env::var_os("LATCHBELL_HOME").is_some() {
+        bail!(t("unset LATCHBELL_HOME: the service will not see it, and as administrator it would be unsafe", "usuń zmienną LATCHBELL_HOME: usługa jej nie zobaczy, a jako administrator byłaby niebezpieczna"));
     }
     Ok(())
 }
@@ -334,12 +355,41 @@ fn autostart() -> PathBuf {
 }
 #[cfg(windows)]
 fn autostart() -> PathBuf {
-    if elevated() { system32("Tasks\\Remogent") } else { startup_file() }
+    if elevated() { system32("Tasks\\Latchbell") } else { startup_file() }
 }
 
 /// Also true after a half-failed uninstall, so that it can be repeated.
 pub fn service_installed() -> bool {
     data_dir().join("allowed").exists() || autostart().exists()
+}
+
+/// Whether permanent access is on at the administrator's level. An ordinary user may not look inside that folder,
+/// but being refused also is an answer.
+#[cfg(windows)]
+pub fn admin_care() -> bool {
+    let admin = system32("").ancestors().last().unwrap().join("Program Files\\Latchbell\\allowed");
+    fs::metadata(admin).map_or_else(|e| e.kind() == std::io::ErrorKind::PermissionDenied, |_| true)
+}
+
+/// Whether permanent access is on at any level.
+#[cfg(windows)]
+pub fn care_enabled() -> bool {
+    service_installed() || startup_file().exists() || user_dir().join("allowed").exists() || admin_care()
+}
+
+/// Ends permanent access at every level this process can reach; `care_enabled` tells if administrator rights are still needed.
+#[cfg(windows)]
+pub fn care_off() -> Result<()> {
+    let r = if service_installed() { uninstall_service() } else { Ok(()) };
+    if elevated() {
+        // Without this file the service running in the user's session lets nobody in.
+        for p in [user_dir().join("allowed"), startup_file()] {
+            if p.exists() {
+                fs::remove_file(&p).with_context(|| p.display().to_string())?;
+            }
+        }
+    }
+    r
 }
 
 #[cfg(unix)]
@@ -351,7 +401,7 @@ pub fn install_service() -> Result<()> {
     fs::write(
         &path,
         format!(
-            "[Unit]\nDescription=Remogent: stały dostęp dla sparowanego agenta\n\n\
+            "[Unit]\nDescription=Latchbell: permanent access for a paired agent\n\n\
              [Service]\nExecStart=\"{}\" service\nEnvironment=\"HOME={}\"\nRestart=always\nRestartSec=5\n\n\
              [Install]\nWantedBy={target}\n",
             exe.display(),
@@ -362,19 +412,19 @@ pub fn install_service() -> Result<()> {
     systemctl(&["enable", UNIT])?;
     systemctl(&["restart", UNIT])?;
     if !elevated() && run(Command::new("loginctl").arg("enable-linger")).is_err() {
-        println!("Uwaga: dostęp działa tylko, gdy jesteś zalogowany (enable-linger się nie powiódł).");
+        say!("Note: access works only while you are logged in (enable-linger failed).", "Uwaga: dostęp działa tylko, gdy jesteś zalogowany (enable-linger się nie powiódł).");
     }
     Ok(())
 }
 
 #[cfg(windows)]
 pub fn install_service() -> Result<()> {
-    // Pairing again: stop the running service first, or two would share one identity. `remogent mcp` stays.
+    // Pairing again: stop the running service first, or two would share one identity. `latchbell mcp` stays.
     if elevated() && autostart().exists() {
-        powershell("Stop-ScheduledTask -TaskName Remogent -ErrorAction SilentlyContinue")?;
+        powershell("Stop-ScheduledTask -TaskName Latchbell -ErrorAction SilentlyContinue")?;
     }
     powershell(&format!(
-        "Get-CimInstance Win32_Process -Filter \"Name='remogent.exe'\" | \
+        "Get-CimInstance Win32_Process -Filter \"Name='latchbell.exe'\" | \
          Where-Object {{ $_.CommandLine -and $_.CommandLine.Contains({}) -and $_.CommandLine.TrimEnd().EndsWith(' service') }} | \
          ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}",
         ps_quote(&installed_exe())
@@ -389,25 +439,25 @@ pub fn install_service() -> Result<()> {
         )
     } else {
         let startup = startup_file();
-        fs::write(&startup, "@start \"Remogent\" /min \"%LOCALAPPDATA%\\Remogent\\remogent.exe\" service\r\n")?; // ASCII: cmd reads it in the OEM code page
+        fs::write(&startup, "@start \"Latchbell\" /min \"%LOCALAPPDATA%\\Latchbell\\latchbell.exe\" service\r\n")?; // ASCII: cmd reads it in the OEM code page
         // No pipes: the service would inherit them and we would wait for it forever.
         let null = std::process::Stdio::null;
         let ok = cmd().arg("/c").arg(&startup).stdin(null()).stdout(null()).stderr(null()).status()?.success();
-        return if ok { Ok(()) } else { bail!("nie udało się uruchomić {}", startup.display()) };
+        return if ok { Ok(()) } else { bail!(tr!("could not start {}", "nie udało się uruchomić {}", startup.display())) };
     };
     powershell(&format!(
         "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries \
              -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1); \
-         Register-ScheduledTask -Force -TaskName Remogent -Settings $s -Principal ({principal}) \
+         Register-ScheduledTask -Force -TaskName Latchbell -Settings $s -Principal ({principal}) \
              -Trigger ({trigger}) -Action ({action}) | Out-Null; \
-         Start-ScheduledTask -TaskName Remogent"
+         Start-ScheduledTask -TaskName Latchbell"
     ))
 }
 
 #[cfg(windows)]
 fn startup_file() -> PathBuf {
     PathBuf::from(env::var_os("APPDATA").unwrap_or_default())
-        .join("Microsoft\\Windows\\Start Menu\\Programs\\Startup\\Remogent.cmd")
+        .join("Microsoft\\Windows\\Start Menu\\Programs\\Startup\\Latchbell.cmd")
 }
 
 /// Removes permanent access. The agent-side identity, if any, stays.
@@ -426,13 +476,13 @@ pub fn uninstall_service() -> Result<()> {
     #[cfg(windows)]
     if elevated() {
         if autostart().exists() {
-            steps.push(powershell("Stop-ScheduledTask -TaskName Remogent; Unregister-ScheduledTask -TaskName Remogent -Confirm:$false"));
+            steps.push(powershell("Stop-ScheduledTask -TaskName Latchbell; Unregister-ScheduledTask -TaskName Latchbell -Confirm:$false"));
         }
     } else {
         steps.push(gone(startup_file()));
         let me = std::process::id();
         steps.push(powershell(&format!(
-            "Get-Process remogent -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -ne {me} -and $_.Path -eq {} }} | Stop-Process -Force",
+            "Get-Process latchbell -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -ne {me} -and $_.Path -eq {} }} | Stop-Process -Force",
             ps_quote(&installed_exe())
         )));
     }

@@ -1,3 +1,4 @@
+# Working in a program window
 # GUI helpers: text first, pictures last. Needs the logged-in user's session.
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms,System.Drawing
@@ -28,7 +29,7 @@ function ui($t,$filter='',$max=60) {
   if(++$n -gt $max){"... more; use a filter: ui TITLE FILTER"; break}; if(!$c.IsEnabled){$l+=' (disabled)'}; $l } }
 function find($t,$name) { $a=@((win $t).FindAll($Tree::Descendants,$All)|? {!$_.Current.IsOffscreen})
  $e=$a|? {$_.Current.Name -eq $name}|select -First 1
- if(!$e){$e=$a|? {$_.Current.Name.IndexOf($name,[StringComparison]::OrdinalIgnoreCase) -ge 0}|select -First 1}; if(!$e){throw "no control '$name'; see ui"}; $e }
+ if(!$e){$e=$a|? {$_.Current.Name.IndexOf($name,[StringComparison]::OrdinalIgnoreCase) -ge 0}|sort {$_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text'}|select -First 1}; if(!$e){throw "no control '$name'; see ui"}; $e }
 function front($t) { $h=[IntPtr](win $t).Current.NativeWindowHandle; if([W]::IsIconic($h)){[void][W]::ShowWindow($h,9)}
  # a tapped Alt key is what lets a background process change the foreground window
  [W]::keybd_event(18,0,0,[UIntPtr]::Zero); [void][W]::SetForegroundWindow($h); [W]::keybd_event(18,0,2,[UIntPtr]::Zero); sleep -m 300

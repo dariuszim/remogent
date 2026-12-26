@@ -1,90 +1,126 @@
-# Remogent
+<p align="center"><a href="https://dariuszim.github.io/latchbell/"><img src="docs/social.png" alt="Latchbell. Your AI rings the bell. You open the door." width="820"></a></p>
 
-Daj agentowi AI (np. Claude Code) dostęp do komputera, żeby coś skonfigurował, zdiagnozował albo przetestował.
-Jeden plik, bez instalacji, działa zza NAT-u. Widzisz każde polecenie i w każdej chwili możesz przerwać.
+<p align="center">
+  <a href="https://github.com/dariuszim/latchbell/releases/latest"><img src="https://img.shields.io/github/v/release/dariuszim/latchbell?color=1d3f9e" alt="Latest release"></a>
+  <a href="https://github.com/dariuszim/latchbell/actions/workflows/build.yml"><img src="https://github.com/dariuszim/latchbell/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1d3f9e" alt="MIT license"></a>
+</p>
 
-## Komputer, który ma dostać pomoc
+Latchbell lets Claude Code, or any agent that can run commands or speak MCP, check, fix and set up **another computer**, after someone there says yes.
 
-**Linux** (też macOS), w terminalu:
+- **One file** for Windows, Linux and macOS. No account, no installation, no router settings; works behind NAT.
+- **Consent first.** A one-time code finds the computer, and a person there still has to agree.
+- **Made for people too.** On Windows it is a window with one big button and plain words, in English or Polish.
+- **Light on tokens.** A skill instead of a long tool list, whole scripts in one call, output trimmed to about 6 kB.
 
-```sh
-curl -fsSL https://github.com/dariuszim/remogent/releases/latest/download/run.sh | sh
-```
+[Website and a pretend visit you can click through](https://dariuszim.github.io/latchbell/) · [Download](https://github.com/dariuszim/latchbell/releases/latest)
 
-**Windows**: pobierz i uruchom
-[**remogent.exe**](https://github.com/dariuszim/remogent/releases/latest/download/remogent.exe).
-Plik nie jest podpisany cyfrowo, więc SmartScreen może ostrzec: „Więcej informacji” → „Uruchom mimo to”.
+## Quick start
 
-Naciśnij Enter, a zobaczysz kod w rodzaju `7K2M-Q9XD-40TB-HV6E`. Podaj go agentowi i potwierdź jego prośbę, wpisując `tak`.
-Agent ma dokładnie takie uprawnienia jak konto, na którym działa program. Jeśli trzeba zmienić ustawienia systemu,
-wybierz w menu ponowne uruchomienie jako root/administrator.
+**1. On the computer that needs help**
 
-Dostęp kończy się po ustalonym czasie (domyślnie 60 min), po wpisaniu `q` albo po zamknięciu okna.
+- **Windows:** download and open [latchbell.exe](https://github.com/dariuszim/latchbell/releases/latest/download/latchbell.exe), then press **Ask for help**.
+  The file is not code-signed yet, so SmartScreen may warn you: *More info*, then *Run anyway*.
+- **Linux, macOS:**
+  ```sh
+  curl -fsSL https://github.com/dariuszim/latchbell/releases/latest/download/run.sh | sh
+  ```
 
-## Aktualizacje
+You get a code such as `7K2M-Q9XD-40TB-HV6E`.
 
-- **Linux, macOS:** wybierz w menu „Zapisz program na tym komputerze”, a potem uruchamiaj go poleceniem `remogent`.
-- **Windows:** wystarczy zachować pobrany plik `remogent.exe`.
-
-Gdy pojawi się nowa wersja, menu samo zaproponuje aktualizację (albo `remogent update`). Program pobiera ją z GitHuba,
-sprawdza sumę kontrolną i podmienia swój plik oraz kopię używaną do stałego dostępu na tym samym poziomie uprawnień; działająca
-usługa sama przechodzi na nową wersję. Bez Twojej zgody nic się nie aktualizuje.
-Usługa z wersji 0.1.0 jeszcze tego nie potrafi: po pierwszej aktualizacji uruchom komputer ponownie.
-
-## Komputer z agentem
-
-Uruchom ten sam program i wybierz **„To komputer z agentem: podłącz Claude Code”**. Potem wystarczy napisać:
-
-> Połącz się z 7K2M-Q9XD-40TB-HV6E i sprawdź, czemu nie działa drukarka.
-
-Claude Code dostaje skill, a nie serwer MCP: do czasu użycia kosztuje jedną linijkę kontekstu. Agent wysyła wtedy cały skrypt
-jednym poleceniem i dostaje oczyszczony wynik do ok. 6 kB; pełny zostaje w pliku na jego komputerze. Są w nim też gotowe skrypty
-dla Windowsa: krótki przegląd systemu i obsługa okien przez tekst zamiast zrzutów ekranu.
+**2. On the computer with your agent** (once)
 
 ```sh
-remogent ls
-remogent x komputer < skrypt.ps1
-remogent cp raport.txt komputer:C:/Temp/raport.txt
+curl -fsSL https://github.com/dariuszim/latchbell/releases/latest/download/run.sh | sh -s setup-agent
 ```
 
-Inny agent: ten sam zestaw poleceń albo serwer MCP `remogent mcp`. Nie używaj obu naraz na jednym koncie: mają wspólny klucz
-i zrywałyby sobie połączenia.
+This saves the program as `~/.local/bin/latchbell`, installs a Claude Code skill and prints the MCP entry for other agents.
+On Windows, run `.\latchbell.exe setup-agent` in a terminal; the copy goes to `%LOCALAPPDATA%\Latchbell`.
+If your shell does not find `latchbell`, use that full path in the commands below.
 
-## Stały dostęp
+**3. Ask**
 
-Opcja **„Daj agentowi stały dostęp”** paruje agenta raz, a potem łączy się on bez kodu i pytania, także po restarcie.
-Przydaje się np. do testowania aplikacji na drugim systemie.
+> Connect to 7K2M-Q9XD-40TB-HV6E and find out why the printer does not work.
 
-| Uruchomione jako | Linux (systemd) | Windows |
+The person at that computer sees who is asking and agrees. Access ends after 60 minutes, or as soon as they end it.
+
+## Helping family
+
+1. Choose the name they will see: `latchbell name Anna`.
+2. Send them the link to `latchbell.exe`. On the phone, ask them to press **Ask for help** and read out the code.
+3. Tell your agent: *Connect to CODE, look the computer over and tell me in plain words what is wrong.*
+
+The bundled read-only check covers disks, memory, updates, antivirus, firewall, crashes, printers, battery and startup programs.
+To change system settings, they tick **Also allow changing Windows settings** before asking for help.
+
+## For agents
+
+```sh
+latchbell ls                          # computers with permanent access
+latchbell connect CODE                # waits for the owner's answer
+latchbell x NAME [SECONDS] < script   # PowerShell on Windows, bash elsewhere
+latchbell cp report.txt NAME:C:/Temp/report.txt
+latchbell mcp                         # the same as an MCP server on stdio
+```
+
+Use either the commands or the MCP server on one account, not both at once: they share a key and would cut each other off.
+
+## Permanent access
+
+**Ongoing care** in the window, or `latchbell pair`, lets one agent come back without a code, also after a restart.
+
+| Started as | Linux (systemd) | Windows |
 |---|---|---|
-| zwykłe konto | usługa użytkownika | start po zalogowaniu, w zminimalizowanym oknie; widzi pulpit użytkownika |
-| root / administrator | usługa systemowa | zadanie Harmonogramu jako SYSTEM od startu; bez dostępu do pulpitu |
+| ordinary user | user service | starts at logon in a minimised window; sees the desktop |
+| root / administrator | system service | scheduled task as SYSTEM from boot; no desktop |
 
-Cofniesz go w tym samym menu (na tym samym poziomie uprawnień) albo poleceniem `remogent uninstall`.
-Historia poleceń: `journalctl -u remogent` (zwykłe konto: `journalctl --user -u remogent`), a na Windowsie `remogent.log`
-w `C:\Program Files\Remogent` lub `%LOCALAPPDATA%\Remogent`.
+Turn it off in the window (all levels at once), in the menu, or with `latchbell uninstall`. On macOS only one-off visits are available.
+Commands are logged: `journalctl -u latchbell` (ordinary user: `journalctl --user -u latchbell`), or `latchbell.log` in
+`C:\Program Files\Latchbell` or `%LOCALAPPDATA%\Latchbell`.
 
-## Bezpieczeństwo
+## Security
 
-- Połączenie jest szyfrowane między komputerami ([iroh](https://github.com/n0-computer/iroh), QUIC/TLS 1.3). Gdy nie da się
-  połączyć wprost, ruch idzie przez publiczny serwer pośredniczący iroh, który widzi adresy IP, ale nie treść.
-- Kod ma 80 bitów, jest jednorazowy i sam nie wystarcza: trzeba jeszcze zgody przy komputerze. Bez kodu nie da się
-  nawet wywołać pytania o zgodę. Po zgodzie inni agenci
-  z tym samym kodem są odrzucani.
-- Stały dostęp jest przypisany do klucza jednego agenta (`agent.key`). Kto go skopiuje, ma ten sam dostęp.
-- **Zgoda to zaufanie.** Agent może na tym koncie zrobić wszystko, także zostawić coś, co przetrwa sesję. Koniec sesji
-  zatrzymuje trwające polecenia, ale nie cofa zmian ani nie zamyka programów, które agent zostawił w tle.
-- Wynik poleceń trafia do modelu, razem z sekretami, jeśli jakieś się w nim znajdą.
-- **Nie zgadzaj się na prośby obcych.** Jeśli ktoś dzwoni i każe Ci uruchomić ten program, to oszustwo.
+- Traffic is encrypted end to end over [iroh](https://github.com/n0-computer/iroh) (QUIC, TLS 1.3). Without a direct path it goes through a public iroh relay, which sees IP addresses but not content.
+  Computers find each other through iroh's public lookup service.
+- The code has 80 random bits and serves one agent. Without it nobody can even make the question appear; with it, a person still has to agree.
+- **A yes means trust.** There is no sandbox: the agent can do anything that account can, including leaving something behind. Ending a visit stops running commands but does not undo changes.
+- Command output goes to your AI provider, including any secrets in it. Latchbell has no telemetry; it only asks GitHub whether a newer version exists.
+- Permanent access is tied to one agent's key (`agent.key`). Whoever copies the key has the same access.
+- **Never agree to a stranger's request.** If someone calls and tells you to run this, it is a scam.
 
-## Rozwój
+Found a problem? See [SECURITY.md](SECURITY.md).
+
+## How it compares
+
+|  | Latchbell | [QuickDesk](https://github.com/barry-ran/QuickDesk) | [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | [ssh-mcp-server](https://github.com/classfang/ssh-mcp-server) |
+|---|---|---|---|---|
+| **Choose it for** | a one-off visit to someone else’s computer, or shell work on your own PCs | full remote desktop for people, which an agent can drive too | an agent clicking through the Windows PC it runs on | servers you already reach over SSH |
+| **Who lets the agent in** | a person at that computer, by default | access code, invitation or password; approval on the host is an option | whoever installs it on that PC | whoever holds the SSH credentials |
+| **From another network** | works behind NAT, nothing to set up | works through a signaling server, theirs or your own | you expose its HTTP server and set up a key or OAuth | the SSH server must be reachable, also through a jump host |
+| **The agent works by** | scripts and files, plus Windows apps read as text | seeing the screen, mouse and keyboard, 60 tools | Windows UI elements, mouse and keyboard | commands and SFTP, with optional allowlists |
+| **Computers it reaches** | Windows, Linux, macOS | Windows, macOS, Android | Windows 10 and 11 | anything with an SSH server |
+| **GitHub stars** | new | 685 | 13,249 | 1,171 |
+| **License** | MIT | MIT | MIT | ISC |
+
+From each project's README on 26 December 2026. Corrections are welcome.
+
+## Updates
+
+The program offers a new version when there is one, or run `latchbell update`. It downloads from GitHub, verifies the checksum and replaces itself.
+Nothing updates without your consent.
+
+## Development
 
 ```sh
 cargo build --release
-python3 test_e2e.py target/release/remogent             # prawdziwa sesja, przez sieć
-sudo python3 test_e2e.py target/release/remogent --service   # instaluje i usuwa stały dostęp na tej maszynie!
+cargo test
+python3 test_e2e.py target/release/latchbell   # a real session over the network
 ```
 
-Wydanie: `git tag vX.Y.Z && git push origin vX.Y.Z` (ten sam numer co w `Cargo.toml`); GitHub Actions zbuduje, przetestuje i opublikuje pliki.
+`test_e2e.py --service` installs and removes permanent access on the machine it runs on; keep it for throwaway systems.
+To release, push a tag `vX.Y.Z` that matches `Cargo.toml`. The website is `docs/`, served by GitHub Pages.
+Another language means one more column in the text pairs around `src/lang.rs`; help is welcome.
 
-W `ssh/` jest wcześniejszy wariant oparty na certyfikatach OpenSSH, dla serwerów z sshd.
+## License
+
+[MIT](LICENSE). The website uses [Sofia Sans](docs/fonts/OFL.txt) (OFL).

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latchbell: let your AI agent in to fix a computer</title>
+<meta name="description" content="Latchbell lets Claude Code or any MCP agent check, fix and set up another computer, after someone there says yes. One file, no account, nothing to set up on the router.">
+<link rel="canonical" href="https://dariuszim.github.io/latchbell/">
+<meta property="og:title" content="Your AI rings the bell. You open the door.">
+<meta property="og:description" content="Let an AI agent fix another computer, after someone there says yes. One file, no account, nothing to set up on the router.">
+<meta property="og:image" content="https://dariuszim.github.io/latchbell/social.png">
+<meta property="og:url" content="https://dariuszim.github.io/latchbell/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f2b632">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/sofia-sans-cond.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Sofia Sans"; src: url(fonts/sofia-sans-text.woff2) format("woff2"); font-weight: 100 1000; font-display: swap }
+@font-face { font-family: "Sofia Sans Condensed"; src: url(fonts/sofia-sans-cond.woff2) format("woff2"); font-weight: 100 1000; font-display: swap }
+:root { --facade: #f2b632; --enamel: #1d3f9e; --enamel-deep: #142c70; --ink: #101a38; --soft: #4b5674; --wash: #eef2fa; --stop: #b3261e; --page: min(72rem, 100% - 3rem) }
+* { box-sizing: border-box; margin: 0 }
+html { scroll-behavior: smooth }
+body { font: 400 1.1875rem/1.55 "Sofia Sans", system-ui, sans-serif; color: var(--ink); background: #fff }
+h1, h2, h3, .plate { font-family: "Sofia Sans Condensed", "Arial Narrow", sans-serif; text-wrap: balance }
+h1 { font-size: clamp(2.7rem, 5.6vw, 5rem); font-weight: 800; line-height: .94; letter-spacing: -.015em }
+h2 { font-size: clamp(2.1rem, 4vw, 3.1rem); font-weight: 800; line-height: 1.02; letter-spacing: -.01em }
+h3 { font-size: 1.6rem; font-weight: 700; line-height: 1.15 }
+p { max-width: 62ch; text-wrap: pretty }
+a { color: var(--enamel); text-underline-offset: .18em }
+:focus-visible { outline: 3px solid var(--enamel); outline-offset: 3px; border-radius: 4px }
+code, pre { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: .84em }
+button { font: inherit; cursor: pointer }
+.wrap { width: var(--page); margin-inline: auto }
+section { padding-block: clamp(4rem, 8vw, 6.5rem) }
+section > .wrap > p { margin-top: 1rem; color: var(--soft) }
+
+.top { display: flex; align-items: center; gap: 1.75rem; padding-block: 1.25rem }
+.top a { color: var(--ink); text-decoration: none; font-weight: 600 }
+.top a:hover { text-decoration: underline }
+.brand { display: flex; align-items: center; gap: .6rem; margin-right: auto; font-size: 1.45rem; font-weight: 800 !important }
+.brand img { width: 2.1rem; height: 2.1rem }
+
+.facade { background: var(--facade) }
+.hero { display: grid; grid-template-columns: 1.08fr 1fr; gap: clamp(2rem, 6vw, 5.5rem); align-items: center; padding-block: clamp(2rem, 5vw, 4.5rem) clamp(3.5rem, 7vw, 6rem) }
+.hero p { font-size: 1.375rem; line-height: 1.42; margin-top: 1.5rem; max-width: 34ch }
+.actions { display: flex; flex-wrap: wrap; gap: .85rem; margin-top: 2rem }
+.button { display: inline-block; padding: .8rem 1.4rem; border-radius: .5rem; font-weight: 700; text-decoration: none; background: var(--enamel); color: #fff; border: 2px solid var(--enamel) }
+.button:hover { background: var(--enamel-deep); border-color: var(--enamel-deep) }
+.button.quiet { background: transparent; color: var(--ink); border-color: var(--ink) }
+.button.quiet:hover { background: var(--ink); color: #fff }
+.hero .note { max-width: none; font-size: 1.05rem; margin-top: 1.1rem }
+
+/* The door: a house number plate, a bell, and whatever happens after you ring. */
+.door { display: grid; gap: 1.4rem }
+.plate { position: relative; background: var(--enamel); color: #fff; border-radius: 1rem; padding: 1.5rem 1rem 1.6rem; text-align: center; box-shadow: inset 0 0 0 .45rem var(--enamel), inset 0 0 0 .62rem #fff, 0 .5rem 0 -.1rem rgb(120 78 0 / .35) }
+.plate b { display: block; font-size: clamp(1.65rem, 3.5vw, 2.8rem); font-weight: 800; line-height: 1.1; letter-spacing: .015em; white-space: nowrap; font-variant-numeric: tabular-nums }
+.plate span { font: 500 1.05rem "Sofia Sans", sans-serif }
+.answer { background: #fff; border-radius: 1rem; padding: 1.4rem 1.5rem; min-height: 17.5rem; display: flex; flex-direction: column; gap: .8rem }
+.answer h2 { font-size: 1.75rem }
+.answer p { font-size: 1.1rem; line-height: 1.45; margin: 0; max-width: none }
+.answer .row { display: flex; gap: .7rem; margin-top: auto }
+.answer .row button { flex: 1; padding: .7rem 1rem; border: 0; border-radius: .5rem; font-weight: 700 }
+.yes { background: var(--enamel); color: #fff } .no { background: #e4e8f0; color: var(--ink) } .end { background: var(--stop); color: #fff }
+.answer ol { list-style: none; padding: 0; display: grid; gap: .3rem; font-size: 1.1rem }
+.bellrow { display: flex; align-items: center; gap: 1.3rem; margin-block: auto }
+.bell { flex: none; width: 6.2rem; height: 6.2rem; border-radius: 50%; border: .95rem solid var(--ink); background: #fff; position: relative; transition: transform .08s }
+.bell::after { content: ""; position: absolute; inset: 0; margin: auto; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--facade) }
+.bell:hover::after { background: #ffc94d } .bell:active { transform: scale(.94) }
+@media (prefers-reduced-motion: no-preference) {
+  .plate.ringing { animation: ring .5s } @keyframes ring { 20% { transform: rotate(-1.4deg) } 45% { transform: rotate(1.1deg) } 70% { transform: rotate(-.6deg) } }
+  .answer ol li { animation: come .25s } @keyframes come { from { opacity: 0 } }
+}
+@media (prefers-reduced-motion) { html { scroll-behavior: auto } }
+
+.steps { list-style: none; counter-reset: s; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem; margin-top: 3rem }
+.steps li { counter-increment: s }
+.steps li::before { content: counter(s); display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: .6rem; background: var(--enamel); color: #fff; font: 800 1.9rem "Sofia Sans Condensed", sans-serif; box-shadow: inset 0 0 0 .2rem var(--enamel), inset 0 0 0 .3rem #fff; margin-bottom: 1.1rem }
+.steps p, .uses p, .facts p { margin-top: .5rem; color: var(--soft) }
+
+.uses { background: var(--wash) }
+.uses .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem, 6vw, 5rem) }
+.uses h2 { font-size: clamp(1.9rem, 3vw, 2.5rem) }
+blockquote { margin: 1.5rem 0 0; padding: 1.1rem 1.3rem; background: #fff; border-radius: .3rem 1.1rem 1.1rem 1.1rem; font-weight: 500 }
+
+.setup .wrap { display: grid; grid-template-columns: 1fr 1.15fr; gap: clamp(2rem, 6vw, 5rem); align-items: start }
+.setup .wrap > * { min-width: 0 }
+.setup p { margin-top: 1rem; color: var(--soft) }
+pre { background: var(--ink); color: #eaf0ff; border-radius: .6rem; padding: 1.1rem 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; margin-top: .55rem }
+.setup h3 { font-size: 1.3rem } .setup h3 + pre { margin-bottom: 1.6rem }
+
+.security { background: var(--enamel); color: #fff }
+.security .wrap > p { color: #d7e0fa }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 2.2rem clamp(2rem, 6vw, 5rem); margin-top: 3rem }
+.security .facts p { color: #d7e0fa }
+.security a { color: #fff }
+.security :focus-visible { outline-color: var(--facade) }
+
+.scroll { overflow-x: auto; margin-top: 2.2rem }
+table { border-collapse: collapse; width: 100%; min-width: 54rem; font-size: 1.05rem; line-height: 1.4 }
+th, td { text-align: left; vertical-align: top; padding: .85rem 1rem; border-bottom: 1px solid #cfd7e6 }
+thead th { font-size: 1.2rem; border-bottom: 3px solid var(--ink) }
+tbody th { font-weight: 600; width: 11rem } td:nth-child(2), thead th:nth-child(2) { background: var(--wash) }
+
+.get { background: var(--facade) }
+.get :is(p, a:not(.button)) { color: var(--ink) }
+.get section > .wrap > p { color: var(--ink) }
+footer { background: var(--facade); padding-block: 0 2.5rem }
+footer .wrap { border-top: 2px solid var(--ink); padding-top: 1.4rem; display: flex; flex-wrap: wrap; gap: .5rem 2rem }
+footer a { color: var(--ink) }
+
+@media (max-width: 56rem) {
+  .hero, .uses .wrap, .setup .wrap, .facts, .steps { grid-template-columns: 1fr }
+  .hero p { max-width: 44ch }
+  .steps li { display: grid; grid-template-columns: 3.4rem 1fr; column-gap: 1.2rem } .steps li::before { grid-row: span 2; margin: 0 }
+  .top .hide { display: none }
+}
+</style>
+</head>
+<body>
+<div class="facade">
+  <header class="wrap top">
+    <a class="brand" href="#"><img src="icon.svg" alt="">Latchbell</a>
+    <a class="hide" href="#security">Security</a>
+    <a class="hide" href="#compare">Compare</a>
+    <a href="https://github.com/dariuszim/latchbell">GitHub</a>
+  </header>
+  <main class="wrap hero">
+    <div>
+      <h1>Your AI rings the bell.<br>You open the door.</h1>
+      <p>Latchbell lets Claude Code, or any agent that speaks MCP, check and fix another computer. Someone there has to say yes first.</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/dariuszim/latchbell/releases/latest/download/latchbell.exe">Download for Windows</a>
+        <a class="button quiet" href="#get">Linux and macOS</a>
+      </div>
+      <p class="note">One file. No account, no installation, no router settings.</p>
+    </div>
+    <div class="door">
+      <div class="plate" id="plate"><b>7K2M-Q9XD-40TB-HV6E</b><span>one-time code</span></div>
+      <div class="answer" id="answer" aria-live="polite"></div>
+    </div>
+  </main>
+</div>
+
+<section>
+  <div class="wrap">
+    <h2>How a visit goes</h2>
+    <ol class="steps">
+      <li><h3>Read out the code</h3><p>Someone opens Latchbell on the computer that needs help. It shows a one-time code. They read it to you over the phone.</p></li>
+      <li><h3>Say yes</h3><p>Your agent uses the code to ring. The other screen shows who is asking. Nothing runs until the person there agrees.</p></li>
+      <li><h3>Watch, then end it</h3><p>They see each step as it happens, and the exact commands if they ask for details. The visit ends after an hour, or the moment they press the red button.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="uses" style="padding-block:clamp(3.5rem,7vw,5.5rem)">
+  <div class="wrap">
+    <div>
+      <h2>For your parents’ computer</h2>
+      <p>They see a window with one big button and plain words, in English or Polish. You ask your agent, and it checks disks, updates, antivirus, crashes, printers and battery in one go.</p>
+      <blockquote>Connect to 7K2M-Q9XD-40TB-HV6E, look the computer over and tell me in plain words what is wrong.</blockquote>
+    </div>
+    <div>
+      <h2>For your own machines</h2>
+      <p>Pair an agent once and it can come back without a code, also after a restart. Handy for testing on Windows from a Mac, or for a server behind a home router.</p>
+      <blockquote>Install the new build on the Windows PC, open it and check that the settings window works.</blockquote>
+    </div>
+  </div>
+</section>
+
+<section class="setup">
+  <div class="wrap">
+    <div>
+      <h2>Light on your agent’s tokens</h2>
+      <p>Claude Code gets a skill, which costs one line of context until it is needed. The agent sends a whole script in one call.</p>
+      <p>The answer comes back without colours and padding, cut to about 6 kB. The full output waits in a local file. Windows apps are read as text, so screenshots are the last resort.</p>
+      <p>Codex, Cursor and others can use the same commands, or the built-in MCP server.</p>
+    </div>
+    <div>
+      <h3>Connect Claude Code (Linux, macOS)</h3>
+      <pre>curl -fsSL https://github.com/dariuszim/latchbell/releases/latest/download/run.sh | sh -s setup-agent</pre>
+      <h3>What the agent runs</h3>
+      <pre>latchbell connect 7K2M-Q9XD-40TB-HV6E
+latchbell x 7K2M-Q9XD-40TB-HV6E &lt; check.ps1
+latchbell cp report.txt office:C:/Temp/report.txt</pre>
+      <h3>Any MCP client (setup-agent prints the exact path)</h3>
+      <pre>{"mcpServers": {"latchbell": {"command": "latchbell", "args": ["mcp"]}}}</pre>
+    </div>
+  </div>
+</section>
+
+<section class="security" id="security">
+  <div class="wrap">
+    <h2>What a yes means</h2>
+    <p>Letting an agent in is a real decision, so here is exactly what you agree to.</p>
+    <div class="facts">
+      <div><h3>The code alone opens nothing</h3><p>It carries 80 random bits, works for one agent and expires with the visit. Without it nobody can even make the question appear. With it, a person still has to agree.</p></div>
+      <div><h3>Traffic is encrypted end to end</h3><p>Computers talk directly over <a href="https://github.com/n0-computer/iroh">iroh</a> (QUIC, TLS 1.3). If they cannot, a public iroh relay passes the data on. It sees IP addresses, not content. A public iroh lookup service helps computers find each other.</p></div>
+      <div><h3>The agent has your account’s rights</h3><p>There is no sandbox. After a yes it can read files and run programs as that user, and as administrator if you started it that way. Ending a visit stops running commands but does not undo changes.</p></div>
+      <div><h3>Output goes to your AI provider</h3><p>Whatever a command prints reaches the model, secrets included. Latchbell has no telemetry and no server of its own; it only asks GitHub whether a newer version exists.</p></div>
+      <div><h3>Permanent access is a separate choice</h3><p>It is tied to one agent’s key, needs its own yes, and can be turned off in the same window. Anyone who copies that key gets the same access.</p></div>
+      <div><h3>A stranger on the phone is a scam</h3><p>Banks, the police and Microsoft never ask you to run this. The Windows app says so before every yes.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>Which tool fits</h2>
+    <p>These are good, popular projects that solve neighbouring problems. If one fits you better, use it.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Comparison table">
+<table>
+<thead><tr><td></td><th scope="col">Latchbell</th><th scope="col"><a href="https://github.com/barry-ran/QuickDesk">QuickDesk</a></th><th scope="col"><a href="https://github.com/CursorTouch/Windows-MCP">Windows-MCP</a></th><th scope="col"><a href="https://github.com/classfang/ssh-mcp-server">ssh-mcp-server</a></th></tr></thead>
+<tbody>
+<tr><th scope="row">Choose it for</th><td>a one-off visit to someone else’s computer, or shell work on your own PCs</td><td>full remote desktop for people, which an agent can drive too</td><td>an agent clicking through the Windows PC it runs on</td><td>servers you already reach over SSH</td></tr>
+<tr><th scope="row">Who lets the agent in</th><td>a person at that computer, by default</td><td>access code, invitation or password; approval on the host is an option</td><td>whoever installs it on that PC</td><td>whoever holds the SSH credentials</td></tr>
+<tr><th scope="row">From another network</th><td>works behind NAT, nothing to set up</td><td>works through a signaling server, theirs or your own</td><td>you expose its HTTP server and set up a key or OAuth</td><td>the SSH server must be reachable, also through a jump host</td></tr>
+<tr><th scope="row">The agent works by</th><td>scripts and files, plus Windows apps read as text</td><td>seeing the screen, mouse and keyboard, 60 tools</td><td>Windows UI elements, mouse and keyboard</td><td>commands and SFTP, with optional allowlists</td></tr>
+<tr><th scope="row">Computers it reaches</th><td>Windows, Linux, macOS</td><td>Windows, macOS, Android</td><td>Windows 10 and 11</td><td>anything with an SSH server</td></tr>
+<tr><th scope="row">GitHub stars</th><td>new</td><td>685</td><td>13,249</td><td>1,171</td></tr>
+<tr><th scope="row">License</th><td>MIT</td><td>MIT</td><td>MIT</td><td>ISC</td></tr>
+</tbody></table>
+    </div>
+    <p>From each project’s README on 26 December 2026. Spotted a mistake? <a href="https://github.com/dariuszim/latchbell/issues">Tell us</a>.</p>
+  </div>
+</section>
+
+<div class="get">
+  <section id="get">
+    <div class="wrap">
+      <h2>Get Latchbell</h2>
+      <p>Free and open source under the MIT license. It is a young project: 0.3 is the first version meant for other people.</p>
+      <div class="actions"><a class="button" href="https://github.com/dariuszim/latchbell/releases/latest/download/latchbell.exe">Download for Windows</a><a class="button quiet" href="https://github.com/dariuszim/latchbell">Read the source</a></div>
+      <p>The Windows file is not signed yet, so SmartScreen may warn you: choose More info, then Run anyway. On Linux and macOS, in a terminal:</p>
+      <pre>curl -fsSL https://github.com/dariuszim/latchbell/releases/latest/download/run.sh | sh</pre>
+    </div>
+  </section>
+  <footer><div class="wrap"><a href="https://github.com/dariuszim/latchbell">GitHub</a><a href="https://github.com/dariuszim/latchbell/releases">Releases</a><a href="https://github.com/dariuszim/latchbell/blob/main/SECURITY.md">Report a security problem</a><a href="https://github.com/dariuszim/latchbell/blob/main/LICENSE">MIT license</a></div></footer>
+</div>
+
+<script>
+// A pretend visit: the same words as the Windows app, nothing connects anywhere.
+const box = document.getElementById("answer"), plate = document.getElementById("plate");
+let timer;
+function page(html, actions = {}) {
+  clearTimeout(timer);
+  box.innerHTML = html;
+  for (const [id, f] of Object.entries(actions)) box.querySelector("#" + id).onclick = f;
+}
+function idle() {
+  page('<div class="bellrow"><button class="bell" id="ring" aria-label="Ring the bell"></button><div><h2>Ring it</h2><p>Try a pretend visit. You are at the computer that needs help, and an agent has just been given your code.</p></div></div>', { ring });
+}
+function ring() {
+  plate.classList.remove("ringing"); void plate.offsetWidth; plate.classList.add("ringing");
+  page('<h2 tabindex="-1">Let them in?</h2><p>“Anna” asks for access to this computer. If you agree, they can see your files and run programs on your account.</p><p style="color:var(--stop)">If a stranger is calling, hang up.</p><div class="row"><button class="yes" id="yes">Yes, I know them</button><button class="no" id="no">No</button></div>',
+    { yes: visit, no: () => over("Nobody was let in", "Nobody connected to this computer.") });
+  box.querySelector("h2").focus({ preventScroll: true });
+}
+function visit() {
+  page('<h2 tabindex="-1">Your helper is here</h2><ol></ol><div class="row"><button class="end" id="end">End the visit</button></div>', { end: () => over("The visit is over", "The connection is closed. That code lets nobody in any more.") });
+  box.querySelector("h2").focus({ preventScroll: true });
+  const steps = ["Checking the printer", "Found it: 3 stuck jobs in the queue", "Clearing the queue", "Restarting the print service", "Printing a test page"];
+  const next = () => {
+    const li = document.createElement("li"); li.textContent = steps.shift(); box.querySelector("ol").append(li);
+    if (steps.length) timer = setTimeout(next, 1100);
+  };
+  timer = setTimeout(next, 400);
+}
+function over(title, text) {
+  page(`<h2 tabindex="-1">${title}</h2><p>${text}</p><div class="row"><button class="no" id="again">Start again</button></div>`, { again: idle });
+  box.querySelector("h2").focus({ preventScroll: true });
+}
+idle();
+</script>
+</body>
+</html>
